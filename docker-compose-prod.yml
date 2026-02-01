@@ -1,0 +1,68 @@
+services:
+  mariadb-user:
+    image: mariadb:latest
+    environment:
+      - MARIADB_DATABASE=user_db
+      - MARIADB_ROOT_PASSWORD=123
+    ports:
+      - "3306:3306"
+
+  mariadb-journal:
+    image: mariadb:latest
+    environment:
+      - MARIADB_DATABASE=journal_db
+      - MARIADB_ROOT_PASSWORD=123
+    ports:
+      - "3307:3306"
+
+  eureka-server:
+    build: ./eureka-server
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8761/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  config-server:
+    build: ./config-server
+    ports:
+      - "8888:8888"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8888/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api-gateway:
+    build: ./api-gateway
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+    ports:
+      - "8080:8080"
+    depends_on:
+      config-server:
+        condition: service_healthy
+
+  user-service:
+    build: ./user-service
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      mariadb-user:
+        condition: service_started
+      config-server:
+        condition: service_healthy
+
+  journal-service:
+    build: ./journal-service
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      mariadb-journal:
+        condition: service_started
+      config-server:
+        condition: service_healthy
